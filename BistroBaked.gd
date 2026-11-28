@@ -2,9 +2,7 @@ extends "res://scenes/TerminalWorld3D.gd"
 ## Bistro: editable terminal destinations over the baked Cycles scenery.
 ## Static Cycles lighting is already in the shader's linear output.
 ## Outdoor visibility is graded separately from the already-lit cafe interior.
-@export_dir var asset_directory: String
 @export_range(0.0, 1.0) var terminal_backdrop_alpha := 0.0
-@export_file("*.json") var navigation_graph := ""
 @export_range(0.0, 1.0) var exterior_shadow_fill := 0.012
 @export_range(0.0, 1.0) var interior_shadow_fill := 0.018
 @export_range(0.0, 8.0) var exterior_baked_light_gain := 0.65
@@ -15,9 +13,6 @@ var _source_screen_names: Array = []
 func _init() -> void:
 	super()
 	settings_script = preload("res://scenes/WorldSettings.gd")
-	use_navgraph = true
-	# Every world starts from the same shared effect defaults.
-	default_config = "res://presets/flat.conf"
 
 func configure_terminal(user: TerminalConfig) -> TerminalConfig:
 	var inherited: TerminalConfig = user.copy()
@@ -43,37 +38,13 @@ func _configure_ink_antialiasing(viewport: SubViewport) -> void:
 	viewport.msaa_3d = Viewport.MSAA_4X
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 
+## The kit loads the screens, lighting and the baked navigation graph, and
+## turns the views front-facing (world.tscn sets the folders).
 func _load_world() -> Dictionary:
-	world_dir = asset_directory
-	_adopt_surfaces(get_node("Surfaces"))
-	authored_surface_count = surfaces.size()
-	var source_graph = _read_json(world_dir.path_join("navgraph.json"))
-	_source_screen_names = source_graph.get("walls", [])
-	_load_navgraph()
-	_front_facing_destinations()
-	var light := _read_json(world_dir.path_join("lighting.json"))
-	wall_shade = float(light.get("terminal_shade", 0.0))
+	var light := super._load_world()
+	# The source graph names the scenery's black placeholder screens.
+	_source_screen_names = _read_json(world_dir.path_join("navgraph.json")).get("walls", [])
 	return light
-
-func _load_navgraph() -> void:
-	var scenery_directory := world_dir
-	if not navigation_graph.is_empty():
-		world_dir = navigation_graph.get_base_dir()
-	super._load_navgraph()
-	world_dir = scenery_directory
-
-func _front_facing_destinations() -> void:
-	for surface in surfaces:
-		var normal: Vector3 = surface.global_basis.z.normalized()
-		var distance: float = maxf(absf((surface.eye - surface.global_position).dot(normal)), 0.1)
-		var view: Camera3D = surface.view_pose
-		view.global_position = surface.global_position + normal * distance
-		view.look_at(surface.global_position, surface.global_basis.y.normalized())
-		var index: int = nav_node_for_surface.get(surface.id, -1)
-		if index >= 0: nav_nodes[index] = surface.eye
-	# Route endpoints now land on the front-facing views, not the old oblique poses.
-	if not _navigation_graph.reweight(nav_nodes):
-		push_error("Navigation positions do not match the loaded graph")
 
 func _navigation_route(prev: int, idx: int) -> PackedVector3Array:
 	# The two outdoor cafe views share an open approach. A saved graph overview
