@@ -98,11 +98,18 @@ def main():
                 pack = a.out.resolve() / 'bistro.pck'
                 if not pack.is_file():
                     raise SystemExit(f'{pack} is missing; run pipeline.py pack first')
-                for test, args in [('bistro_routes_smoke.gd', []), ('bistro_settings_smoke.gd', []),
-                        ('preview.gd', [f'--world-pack={pack}', '--tabs=9', '--shell=/bin/sh', '--no-focus-skip'])]:
+                for test in ['bistro_routes_smoke.gd', 'bistro_settings_smoke.gd']:
                     print(f'--- {test}', flush=True)
                     godot_test([a.godot, '--headless', '--path', str(project), '--script',
-                        f'res://worlds/bistro/tests/{test}', '--', *args], project, test)
+                        f'res://worlds/bistro/tests/{test}', '--'], project, test)
+                # The packed preview must see only the pack at res://worlds/bistro/
+                # (Graffitty refuses a pack a loose checkout would shadow), so it
+                # runs in a temporary overlay; the shared checkout is untouched.
+                print('--- preview.gd', flush=True)
+                with overlay_project(project) as overlay:
+                    godot_test([a.godot, '--headless', '--path', str(overlay), '--script',
+                        f'res://worlds/{SOURCE}/tests/preview.gd', '--', f'--world-pack={pack}', '--tabs=9',
+                        '--shell=/bin/sh', '--no-focus-skip'], overlay, 'preview.gd')
             elif stage == 'run':
                 subprocess.run([a.godot, '--path', str(project), *extra], check=True, cwd=project)
             else:
@@ -134,6 +141,41 @@ def godot_test(command, project, name):
             proc.wait()
     if proc.returncode != 0 or errors:
         raise SystemExit(f'{name} failed (exit {proc.returncode}, {errors} script errors)')
+
+
+# Where the packed preview's own script is linked in the overlay project.
+SOURCE = 'bistro-source'
+
+
+@contextlib.contextmanager
+def overlay_project(project):
+    """A temporary project sharing every file of `project` except worlds/,
+    which holds only this repository, linked as res://worlds/<SOURCE>/, at the
+    checkout's depth below a tests/ link."""
+    def link(target, place):
+        if os.name == 'nt':
+            if target.is_dir():
+                subprocess.run(['cmd', '/c', 'mklink', '/J', str(place), str(target)], check=True, stdout=subprocess.DEVNULL)
+            else:
+                shutil.copy2(target, place)
+        else:
+            place.symlink_to(target, target_is_directory=target.is_dir())
+    with tempfile.TemporaryDirectory(prefix='bistro-overlay-') as temporary:
+        root = Path(temporary)
+        overlay = root / 'frontends/godot/project'
+        overlay.mkdir(parents=True)
+        link(Path(project).parents[2] / 'tests', root / 'tests')
+        for entry in Path(project).iterdir():
+            if entry.name != 'worlds':
+                link(entry, overlay / entry.name)
+        (overlay / 'worlds').mkdir()
+        link(ROOT, overlay / 'worlds' / SOURCE)
+        try:
+            yield overlay
+        finally:
+            if os.name == 'nt':
+                for place in [root / 'tests', overlay / 'worlds' / SOURCE, *overlay.iterdir()]:
+                    if place.is_dir() and place.name != 'worlds': os.rmdir(place)
 
 
 @contextlib.contextmanager
