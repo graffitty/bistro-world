@@ -7,12 +7,12 @@ Requirements: Python 3.11+, Blender 5.2 (Cycles, built-in NumPy and glTF exporte
 and Godot 4.7. Blender and Godot must be on PATH, or supplied with
 `--blender /path/to/blender --godot /path/to/godot`.
 
-Run it through the Graffitty checkout's `worlds/bistro` link (see the README's
-maintainer section). The Godot stage uses `<graffitty>/frontends/godot/project`;
-pass `--project` to use another location.
+Run it from this repository with `--graffitty <checkout>` (or
+`GRAFFITTY_SOURCE`); the Godot stages run in a temporary overlay of
+`<checkout>/frontends/godot/project` (see the README's maintainer section).
 
 ```sh
-python3 <graffitty>/worlds/bistro/pipeline.py all --preset preview
+python3 pipeline.py all --preset preview
 ```
 
 `world.tscn` is the world's entry and loads the preview bake from
@@ -24,12 +24,12 @@ Graffitty to load it.
 The same process can be run one stage at a time:
 
 ```sh
-python3 <graffitty>/worlds/bistro/pipeline.py extract --preset preview
-python3 <graffitty>/worlds/bistro/pipeline.py preprocess --preset preview
-python3 <graffitty>/worlds/bistro/pipeline.py bake --preset preview
-python3 <graffitty>/worlds/bistro/pipeline.py denoise --preset preview
-python3 <graffitty>/worlds/bistro/pipeline.py export --preset preview
-python3 <graffitty>/worlds/bistro/pipeline.py godot --preset preview
+python3 pipeline.py extract --preset preview
+python3 pipeline.py preprocess --preset preview
+python3 pipeline.py bake --preset preview
+python3 pipeline.py denoise --preset preview
+python3 pipeline.py export --preset preview
+python3 pipeline.py godot --preset preview
 ```
 
 1. **Extract** validates archive paths and checks existing files against their ZIP

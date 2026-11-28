@@ -7,9 +7,11 @@
     python3 pipeline.py run --graffitty <path> -- --editor   # any Godot command in the project
 
 The scenes use res://worlds/bistro paths, so the Godot stages run in a
-Graffitty checkout's Godot project. For the length of the run this repository
-is linked into it at frontends/godot/project/worlds/bistro; the link is removed
-afterwards. --graffitty defaults to $GRAFFITTY_SOURCE.
+temporary overlay of a Graffitty checkout's Godot project, with this
+repository at res://worlds/bistro/. The checkout itself is never changed: its
+worlds/, .godot and project.godot stay as they are, so an open editor or
+another run is unaffected. The overlay's Godot cache (this world's imports) is
+kept in .build/godot/ between runs. --graffitty defaults to $GRAFFITTY_SOURCE.
 The original archive is never modified.
 """
 import argparse
@@ -18,6 +20,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +29,11 @@ import zipfile
 import zlib
 
 ROOT = Path(__file__).resolve().parent
+ID = 'bistro'
+# Where the packed preview's own script is linked in its overlay project.
+SOURCE = f'{ID}-source'
+# This repository's Godot cache (.godot of its overlays), kept between runs.
+CACHE = ROOT / '.build/godot'
 
 
 def main():
@@ -54,7 +62,12 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     (ROOT / '.build' / '.gdignore').touch()
     stages = ['extract', 'preprocess', 'bake', 'denoise', 'export', 'godot'] if a.stage == 'all' else [a.stage]
-    with linked(project):
+    checkout = project
+    fresh = not CACHE.is_dir()
+    with overlay_project(checkout) as project:
+        if fresh and any(stage in ('godot', 'pack', 'test', 'run') for stage in stages):
+            # No cache of this world's imports yet: import once.
+            subprocess.run([a.godot, '--headless', '--path', str(project), '--editor', '--import'], check=True, cwd=project)
         for stage in stages:
             print(f'\n=== {stage} ({a.preset}) ===', flush=True)
             if stage == 'extract':
@@ -98,15 +111,16 @@ def main():
                 pack = a.out.resolve() / 'bistro.pck'
                 if not pack.is_file():
                     raise SystemExit(f'{pack} is missing; run pipeline.py pack first')
+                subprocess.run([sys.executable, '-m', 'unittest', 'tests/test_pipeline_overlay.py'], check=True, cwd=ROOT)
                 for test in ['bistro_routes_smoke.gd', 'bistro_settings_smoke.gd']:
                     print(f'--- {test}', flush=True)
                     godot_test([a.godot, '--headless', '--path', str(project), '--script',
                         f'res://worlds/bistro/tests/{test}', '--'], project, test)
                 # The packed preview must see only the pack at res://worlds/bistro/
-                # (Graffitty refuses a pack a loose checkout would shadow), so it
-                # runs in a temporary overlay; the shared checkout is untouched.
+                # (Graffitty refuses a pack a loose copy or its imports would
+                # shadow), so it gets its own overlay without either.
                 print('--- preview.gd', flush=True)
-                with overlay_project(project) as overlay:
+                with overlay_project(checkout, SOURCE) as overlay:
                     godot_test([a.godot, '--headless', '--path', str(overlay), '--script',
                         f'res://worlds/{SOURCE}/tests/preview.gd', '--', f'--world-pack={pack}', '--tabs=9',
                         '--shell=/bin/sh', '--no-focus-skip'], overlay, 'preview.gd')
@@ -143,64 +157,100 @@ def godot_test(command, project, name):
         raise SystemExit(f'{name} failed (exit {proc.returncode}, {errors} script errors)')
 
 
-# Where the packed preview's own script is linked in the overlay project.
-SOURCE = 'bistro-source'
-
-
 @contextlib.contextmanager
-def overlay_project(project):
-    """A temporary project sharing every file of `project` except worlds/,
-    which holds only this repository, linked as res://worlds/<SOURCE>/, at the
-    checkout's depth below a tests/ link."""
-    def link(target, place):
-        if os.name == 'nt':
-            if target.is_dir():
-                subprocess.run(['cmd', '/c', 'mklink', '/J', str(place), str(target)], check=True, stdout=subprocess.DEVNULL)
-            else:
-                shutil.copy2(target, place)
-        else:
-            place.symlink_to(target, target_is_directory=target.is_dir())
-    with tempfile.TemporaryDirectory(prefix='bistro-overlay-') as temporary:
+def overlay_project(project, name=ID):
+    """A temporary Godot project: Graffitty's `project`, with only this
+    repository in worlds/, linked as res://worlds/<name>/, at the checkout's
+    depth below a tests/ link.
+
+    Nothing it writes reaches the checkout. Folders are linked (host scenes
+    and scripts); project.godot and the other top-level files are copied;
+    .godot is its own copy:
+    - `name` ID: of CACHE (else the checkout's .godot, for fast imports),
+      saved back to CACHE after a successful run;
+    - `name` SOURCE (the packed preview): of the checkout's .godot without
+      this world's imports, so only the pack provides them; never saved.
+    user:// is the custom user directory of project.godot, outside both."""
+    project = Path(project)
+    with tempfile.TemporaryDirectory(prefix=f'{ID}-overlay-') as temporary:
         root = Path(temporary)
         overlay = root / 'frontends/godot/project'
         overlay.mkdir(parents=True)
-        link(Path(project).parents[2] / 'tests', root / 'tests')
-        for entry in Path(project).iterdir():
-            if entry.name != 'worlds':
-                link(entry, overlay / entry.name)
+        _link(project.parents[2] / 'tests', root / 'tests')
+        for entry in project.iterdir():
+            if entry.name in ('worlds', '.godot'):
+                continue
+            if entry.is_dir():
+                _link(entry, overlay / entry.name)
+            else:
+                shutil.copy2(entry, overlay / entry.name)
         (overlay / 'worlds').mkdir()
-        link(ROOT, overlay / 'worlds' / SOURCE)
+        _link(ROOT, overlay / 'worlds' / name)
+        seed = CACHE if name == ID and CACHE.is_dir() else project / '.godot'
+        if seed.is_dir():
+            _clone(seed, overlay / '.godot')
+        if name != ID:
+            for imported in own_imports(overlay / '.godot/imported'):
+                imported.unlink()
         try:
             yield overlay
+            if name == ID and (overlay / '.godot').is_dir():
+                _save_cache(overlay / '.godot')
         finally:
             if os.name == 'nt':
-                for place in [root / 'tests', overlay / 'worlds' / SOURCE, *overlay.iterdir()]:
-                    if place.is_dir() and place.name != 'worlds': os.rmdir(place)
+                # Remove junctions, never what they point to.
+                for place in [root / 'tests', overlay / 'worlds' / name, *overlay.iterdir()]:
+                    if place.is_dir() and place.is_junction():
+                        os.rmdir(place)
 
 
-@contextlib.contextmanager
-def linked(project):
-    """Link this repository at res://worlds/bistro for the length of the run."""
-    worlds = project / 'worlds'
-    link = worlds / 'bistro'
-    if os.path.lexists(link):
-        if link.resolve() != ROOT:
-            raise SystemExit(f'{link} exists and is not this repository; remove it first')
-        yield  # Someone else's link; leave it as it is.
-        return
-    worlds.mkdir(exist_ok=True)
+def own_imports(imported):
+    """Files in a .godot/imported folder that this repository's files at
+    res://worlds/<ID>/ import to. Godot names them `<file>-<md5 of the
+    res:// path>.<ext>`."""
+    if not imported.is_dir():
+        return []
+    skip = {'.git', '.build', 'original', 'dist', 'release'}
+    names = set()
+    for folder, folders, files in os.walk(ROOT):
+        folders[:] = [f for f in folders if not (Path(folder) == ROOT and f in skip)]
+        for file in files:
+            path = f'res://worlds/{ID}/' + (Path(folder) / file).relative_to(ROOT).as_posix()
+            names.add((file, hashlib.md5(path.encode()).hexdigest()))
+    pattern = re.compile(r'^(.*)-([0-9a-f]{32})\.')
+    return [entry for entry in imported.iterdir()
+            if (match := pattern.match(entry.name)) and (match[1], match[2]) in names]
+
+
+def _link(target, place):
     if os.name == 'nt':
         # A junction needs no Developer Mode or administrator rights.
-        subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(ROOT)], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(['cmd', '/c', 'mklink', '/J', str(place), str(target)], check=True, stdout=subprocess.DEVNULL)
     else:
-        link.symlink_to(ROOT, target_is_directory=True)
-    try:
-        yield
-    finally:
-        if os.name == 'nt':
-            os.rmdir(link)  # Removes the junction, not the repository behind it.
-        else:
-            link.unlink()
+        place.symlink_to(target, target_is_directory=target.is_dir())
+
+
+def _clone(source, destination):
+    """Copy a folder, as a copy-on-write clone where the file system allows."""
+    if sys.platform == 'darwin':
+        subprocess.run(['/bin/cp', '-c', '-R', str(source), str(destination)], check=True)
+    elif sys.platform.startswith('linux'):
+        subprocess.run(['cp', '-R', '--reflink=auto', str(source), str(destination)], check=True)
+    else:
+        shutil.copytree(source, destination, symlinks=True)
+
+
+def _save_cache(godot):
+    """Replace CACHE with `godot` (another run may be saving too: the last wins)."""
+    staging = CACHE.with_name(f'godot.{os.getpid()}')
+    shutil.rmtree(staging, ignore_errors=True)
+    shutil.move(str(godot), str(staging))
+    old = CACHE.with_name(f'godot.old.{os.getpid()}')
+    if CACHE.exists():
+        CACHE.rename(old)
+    staging.rename(CACHE)
+    shutil.rmtree(old, ignore_errors=True)
+
 
 if __name__ == '__main__':
     main()
