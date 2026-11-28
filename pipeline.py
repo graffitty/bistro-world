@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 import zlib
 
@@ -160,35 +161,38 @@ def godot_test(command, project, name):
 @contextlib.contextmanager
 def overlay_project(project, name=ID):
     """A temporary Godot project: Graffitty's `project`, with only this
-    repository in worlds/, linked as res://worlds/<name>/, at the checkout's
-    depth below a tests/ link.
+    repository in worlds/, linked as res://worlds/<name>/. It keeps the
+    checkout's depth below a tests/ link, so test scripts' relative paths
+    into Graffitty's tests/ resolve as in the checkout.
 
-    Nothing it writes reaches the checkout. Folders are linked (host scenes
-    and scripts); project.godot and the other top-level files are copied;
-    .godot is its own copy:
+    Nothing Godot writes reaches the checkout: the project tree is copied
+    (copy-on-write clones where the file system has them), symlinks
+    resolved, so a new .uid or .import lands in the copy. Only folders Godot
+    never scans (holding .gdignore, such as dist/) are linked. .godot is its
+    own copy:
     - `name` ID: of CACHE (else the checkout's .godot, for fast imports),
       saved back to CACHE after a successful run;
-    - `name` SOURCE (the packed preview): of the checkout's .godot without
-      this world's imports, so only the pack provides them; never saved.
+    - `name` SOURCE (the packed smoke): of the checkout's .godot without this
+      world's imports, so only the pack provides them; never saved.
     user:// is the custom user directory of project.godot, outside both."""
     project = Path(project)
     with tempfile.TemporaryDirectory(prefix=f'{ID}-overlay-') as temporary:
         root = Path(temporary)
         overlay = root / 'frontends/godot/project'
         overlay.mkdir(parents=True)
-        _link(project.parents[2] / 'tests', root / 'tests')
+        _link(project.parents[2] / 'tests', root / 'tests')  # Outside res://: Godot never writes there.
         for entry in project.iterdir():
             if entry.name in ('worlds', '.godot'):
                 continue
-            if entry.is_dir():
-                _link(entry, overlay / entry.name)
+            if entry.is_dir() and (entry / '.gdignore').exists():
+                _link(entry.resolve(), overlay / entry.name)
             else:
-                shutil.copy2(entry, overlay / entry.name)
+                _clone(entry, overlay / entry.name)
         (overlay / 'worlds').mkdir()
         _link(ROOT, overlay / 'worlds' / name)
-        seed = CACHE if name == ID and CACHE.is_dir() else project / '.godot'
-        if seed.is_dir():
-            _clone(seed, overlay / '.godot')
+        seeded = name == ID and _seed_from_cache(overlay / '.godot')
+        if not seeded and (project / '.godot').is_dir():
+            _clone(project / '.godot', overlay / '.godot')
         if name != ID:
             for imported in own_imports(overlay / '.godot/imported'):
                 imported.unlink()
@@ -200,7 +204,7 @@ def overlay_project(project, name=ID):
             if os.name == 'nt':
                 # Remove junctions, never what they point to.
                 for place in [root / 'tests', overlay / 'worlds' / name, *overlay.iterdir()]:
-                    if place.is_dir() and place.is_junction():
+                    if _is_junction(place):
                         os.rmdir(place)
 
 
@@ -212,7 +216,8 @@ def own_imports(imported):
         return []
     skip = {'.git', '.build', 'original', 'dist', 'release'}
     names = set()
-    for folder, folders, files in os.walk(ROOT):
+    # Linked folders (a worktree's generated/meshes) hold world files too.
+    for folder, folders, files in os.walk(ROOT, followlinks=True):
         folders[:] = [f for f in folders if not (Path(folder) == ROOT and f in skip)]
         for file in files:
             path = f'res://worlds/{ID}/' + (Path(folder) / file).relative_to(ROOT).as_posix()
@@ -231,25 +236,69 @@ def _link(target, place):
 
 
 def _clone(source, destination):
-    """Copy a folder, as a copy-on-write clone where the file system allows."""
+    """Copy a file or folder, symlinks resolved, as copy-on-write clones
+    where the file system allows."""
     if sys.platform == 'darwin':
-        subprocess.run(['/bin/cp', '-c', '-R', str(source), str(destination)], check=True)
+        subprocess.run(['/bin/cp', '-c', '-R', '-L', str(source), str(destination)], check=True)
     elif sys.platform.startswith('linux'):
-        subprocess.run(['cp', '-R', '--reflink=auto', str(source), str(destination)], check=True)
+        subprocess.run(['cp', '-R', '-L', '--reflink=auto', str(source), str(destination)], check=True)
+    elif Path(source).is_dir():
+        shutil.copytree(source, destination, symlinks=False)
     else:
-        shutil.copytree(source, destination, symlinks=True)
+        shutil.copy2(source, destination)
+
+
+def _is_junction(path):
+    """A Windows directory junction (os.path.isjunction needs Python 3.12)."""
+    if hasattr(os.path, 'isjunction'):
+        return os.path.isjunction(path)
+    try:
+        status = os.lstat(path)
+    except OSError:
+        return False
+    reparse_point, mount_point = 0x400, 0xA0000003  # FILE_ATTRIBUTE_REPARSE_POINT, IO_REPARSE_TAG_MOUNT_POINT
+    return bool(getattr(status, 'st_file_attributes', 0) & reparse_point) and getattr(status, 'st_reparse_tag', 0) == mount_point
+
+
+def _seed_from_cache(godot):
+    """Clones CACHE to `godot`. False when there is none, or another run
+    replaced it mid-copy (the caller then seeds from the checkout)."""
+    if not CACHE.is_dir():
+        return False
+    try:
+        _clone(CACHE, godot)
+        return True
+    except (OSError, subprocess.CalledProcessError):
+        shutil.rmtree(godot, ignore_errors=True)
+        return False
 
 
 def _save_cache(godot):
-    """Replace CACHE with `godot` (another run may be saving too: the last wins)."""
-    staging = CACHE.with_name(f'godot.{os.getpid()}')
-    shutil.rmtree(staging, ignore_errors=True)
+    """Replace CACHE with `godot`. Runs may save at once: each moves its copy
+    in by renames, retrying when another run's lands in between; the last
+    one in wins. Replaced caches are removed once no run can still be
+    copying them (after ten minutes)."""
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    staging = CACHE.with_name(f'godot.new.{os.getpid()}.{time.time_ns()}')
     shutil.move(str(godot), str(staging))
-    old = CACHE.with_name(f'godot.old.{os.getpid()}')
-    if CACHE.exists():
-        CACHE.rename(old)
-    staging.rename(CACHE)
-    shutil.rmtree(old, ignore_errors=True)
+    for _ in range(20):
+        try:
+            CACHE.rename(CACHE.with_name(f'godot.old.{os.getpid()}.{time.time_ns()}'))
+        except FileNotFoundError:
+            pass
+        except OSError:
+            continue
+        try:
+            staging.rename(CACHE)
+            break
+        except OSError:
+            continue  # Another run's cache landed first; move it aside again.
+    else:
+        shutil.rmtree(staging, ignore_errors=True)
+    for old in CACHE.parent.glob('godot.old.*'):
+        moved = old.name.rsplit('.', 1)[-1]  # When it was moved aside, in ns.
+        if moved.isdigit() and time.time_ns() - int(moved) > 600 * 10**9:
+            shutil.rmtree(old, ignore_errors=True)
 
 
 if __name__ == '__main__':
