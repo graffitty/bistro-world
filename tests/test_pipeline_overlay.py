@@ -20,13 +20,19 @@ GODOT = os.environ.get('GODOT') or shutil.which('godot')
 SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>\n'
 
 
+def linked(path):
+    return path.is_symlink() or pipeline._is_junction(path)
+
+
 def snapshot(folder):
     """Every path below `folder` (symlinks not followed) and file contents."""
     result = {}
     for directory, folders, files in os.walk(folder):
-        for name in folders + files:
+        names = folders + files
+        folders[:] = [f for f in folders if not linked(Path(directory) / f)]  # Walk real folders once.
+        for name in names:
             path = Path(directory) / name
-            result[path.relative_to(folder).as_posix()] = None if path.is_dir() or path.is_symlink() else path.read_bytes()
+            result[path.relative_to(folder).as_posix()] = None if path.is_dir() or linked(path) else path.read_bytes()
     return result
 
 
@@ -42,7 +48,7 @@ class OverlayTests(unittest.TestCase):
         (self.checkout / 'scenes/fresh.svg').write_text(SVG)  # No .import yet.
         (graffitty / 'assets').mkdir()
         (graffitty / 'assets/icon.svg').write_text(SVG)
-        (self.checkout / 'assets').symlink_to('../../../assets', target_is_directory=True)
+        pipeline._link(graffitty / 'assets', self.checkout / 'assets')  # As the pipeline links (a junction on Windows).
         (self.checkout / 'dist').mkdir()
         (self.checkout / 'dist/.gdignore').touch()
         (self.checkout / 'worlds/other-world').mkdir(parents=True)
@@ -57,7 +63,7 @@ class OverlayTests(unittest.TestCase):
         # A linked folder, as a worktree links generated/meshes (t23).
         (root / 'shared-meshes').mkdir()
         (root / 'shared-meshes/mesh.svg').write_text(SVG)
-        (self.world / 'meshes').symlink_to(root / 'shared-meshes', target_is_directory=True)
+        pipeline._link(root / 'shared-meshes', self.world / 'meshes')
         pipeline.ROOT = self.world
         pipeline.CACHE = self.world / '.build/godot'
         self.stale = imported / f'mesh.svg-{hashlib.md5(f"res://worlds/{pipeline.ID}/meshes/mesh.svg".encode()).hexdigest()}.ctex'
@@ -78,14 +84,21 @@ class OverlayTests(unittest.TestCase):
         with pipeline.overlay_project(self.checkout) as overlay:
             self.assertEqual([p.name for p in (overlay / 'worlds').iterdir()], [pipeline.ID])
             self.assertFalse((overlay / 'scenes').is_symlink() or (overlay / 'project.godot').is_symlink())
-            self.assertFalse((overlay / 'assets').is_symlink(), 'Linked assets are copied too')
-            self.assertTrue((overlay / 'dist').is_symlink(), 'A folder Godot ignores may stay linked')
+            self.assertFalse(linked(overlay / 'assets'), 'Linked assets are copied too')
+            self.assertTrue(linked(overlay / 'dist'), 'A folder Godot ignores may stay linked')
+            self.assertFalse(pipeline.seeded_from_cache(overlay), 'No cache yet: the world needs importing')
             subprocess.run([GODOT, '--headless', '--path', str(overlay), '--editor', '--import'], check=True,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
             self.assertTrue((overlay / 'scenes/Fresh.gd.uid').is_file(), 'The import wrote a .uid (into the copy)')
             self.assertTrue((overlay / 'scenes/fresh.svg.import').is_file(), 'and an .import')
         self.assert_checkout_unchanged()
         self.assertTrue(any(p.name.startswith('mesh.svg-') for p in (pipeline.CACHE / 'imported').iterdir()), "The world's imports are cached")
+        with pipeline.overlay_project(self.checkout) as overlay:
+            self.assertTrue(pipeline.seeded_from_cache(overlay), 'The next run starts from the cache')
+        # Another run's save moved the cache aside: decided from what was copied.
+        pipeline.CACHE.rename(pipeline.CACHE.with_name('moved-aside'))
+        with pipeline.overlay_project(self.checkout) as overlay:
+            self.assertFalse(pipeline.seeded_from_cache(overlay), 'Seeded from the checkout, so the world is imported')
         with pipeline.overlay_project(self.checkout, pipeline.SOURCE) as overlay:
             names = {p.name for p in (overlay / '.godot/imported').iterdir()}
             self.assertNotIn(self.stale.name, names, "Only the pack provides the world's imports, even from a linked folder")

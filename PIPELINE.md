@@ -9,7 +9,10 @@ and Godot 4.7. Blender and Godot must be on PATH, or supplied with
 
 Run it from this repository with `--graffitty <checkout>` (or
 `GRAFFITTY_SOURCE`); the Godot stages run in a temporary overlay of
-`<checkout>/frontends/godot/project` (see the README's maintainer section).
+`<checkout>/frontends/godot/project` (see the README's maintainer section). Each overlay
+copies the checkout's Godot project so nothing is written into it: instant
+on APFS and reflink file systems, a full copy of a few hundred MB on ext4 or
+NTFS.
 
 ```sh
 python3 pipeline.py all --preset preview

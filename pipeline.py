@@ -64,9 +64,8 @@ def main():
     (ROOT / '.build' / '.gdignore').touch()
     stages = ['extract', 'preprocess', 'bake', 'denoise', 'export', 'godot'] if a.stage == 'all' else [a.stage]
     checkout = project
-    fresh = not CACHE.is_dir()
     with overlay_project(checkout) as project:
-        if fresh and any(stage in ('godot', 'pack', 'test', 'run') for stage in stages):
+        if not seeded_from_cache(project) and any(stage in ('godot', 'pack', 'test', 'run') for stage in stages):
             # No cache of this world's imports yet: import once.
             subprocess.run([a.godot, '--headless', '--path', str(project), '--editor', '--import'], check=True, cwd=project)
         for stage in stages:
@@ -167,7 +166,9 @@ def overlay_project(project, name=ID):
 
     Nothing Godot writes reaches the checkout: the project tree is copied
     (copy-on-write clones where the file system has them), symlinks
-    resolved, so a new .uid or .import lands in the copy. Only folders Godot
+    resolved, so a new .uid or .import lands in the copy. Without clones
+    (ext4, NTFS) that is a full copy of the project, a few hundred MB, per
+    overlay. Only folders Godot
     never scans (holding .gdignore, such as dist/) are linked. .godot is its
     own copy:
     - `name` ID: of CACHE (else the checkout's .godot, for fast imports),
@@ -193,6 +194,9 @@ def overlay_project(project, name=ID):
         seeded = name == ID and _seed_from_cache(overlay / '.godot')
         if not seeded and (project / '.godot').is_dir():
             _clone(project / '.godot', overlay / '.godot')
+        # What this overlay's .godot actually came from, for seeded_from_cache().
+        (overlay / '.godot').mkdir(exist_ok=True)
+        (overlay / '.godot' / SEED).write_text('cache' if seeded else 'checkout')
         if name != ID:
             for imported in own_imports(overlay / '.godot/imported'):
                 imported.unlink()
@@ -206,6 +210,17 @@ def overlay_project(project, name=ID):
                 for place in [root / 'tests', overlay / 'worlds' / name, *overlay.iterdir()]:
                     if _is_junction(place):
                         os.rmdir(place)
+
+
+SEED = 'pipeline-seed.txt'
+
+
+def seeded_from_cache(overlay):
+    """Whether `overlay`'s .godot is a copy of this world's cache (else of the
+    checkout's, and this world still needs importing). Read from the copy,
+    so a concurrent save moving the cache aside cannot mislead it."""
+    seed = Path(overlay) / '.godot' / SEED
+    return seed.is_file() and seed.read_text() == 'cache'
 
 
 def own_imports(imported):
