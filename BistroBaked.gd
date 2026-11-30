@@ -38,10 +38,10 @@ func _configure_ink_antialiasing(viewport: SubViewport) -> void:
 	viewport.msaa_3d = Viewport.MSAA_4X
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 
-## The kit loads the screens, lighting and the baked navigation graph, and
-## turns the views front-facing (world.tscn sets the folders).
 func _load_world() -> Dictionary:
-	var light := super._load_world()
+	super._load_world()
+	var light := _read_json(world_dir.path_join("lighting.json"))
+	wall_shade = float(light.get("terminal_shade", wall_shade))
 	# The source graph names the scenery's black placeholder screens.
 	_source_screen_names = _read_json(world_dir.path_join("navgraph.json")).get("walls", [])
 	return light
