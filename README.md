@@ -21,7 +21,7 @@ Packaging replaces the local version in place. It never uploads files.
 
 Change `lua/init.lua`, `lua/world.json` or `lua/thumbnail.jpg` and rerun just `pack`.
 Lua chooses 2D terminals on mobile and 3D elsewhere. It caps mobile textures
-at 256 pixels. Keep large source and generated files outside Git.
+at 512 pixels. Keep large source and generated files outside Git.
 
 [Godot regression workflow](GODOT.md) uses `godot_pipeline.py`.
 

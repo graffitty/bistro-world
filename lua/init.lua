@@ -1,7 +1,7 @@
 ---@type {eye: [number, number, number], target: [number, number, number], fov_y: number}
 local camera = world.read_json("camera.json")
 camera.terrain = camera.terrain or {}
-camera.terrain.mobile_texture_size = 256
+camera.terrain.mobile_texture_size = 512
 camera.terminal = world.device and world.device.mobile and "2d" or "3d"
 world.configure(camera)
 local eye, target = camera.eye, camera.target
