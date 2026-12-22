@@ -2,7 +2,7 @@
 #
 #   gft world install bistro          # runs this script from the release's tag
 #   .\install.ps1                     # latest release
-#   .\install.ps1 v0.0.1              # a specific release
+#   .\install.ps1 v0.0.3              # a specific release (v0.0.3 or later)
 #
 # It checks the zip against the release's SHA256SUMS and replaces
 # $env:XDG_DATA_HOME\graffitty\worlds\bistro (default $HOME\.local\share\graffitty\worlds).
@@ -22,7 +22,7 @@ if (-not $Version -or $Version -eq 'latest') {
     $Version = 'v' + $Version
 }
 if ($Version -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+(?:[.+-][0-9A-Za-z.+-]+)?$') {
-    throw "Invalid release tag: $Version (expected e.g. v0.0.1)"
+    throw "Invalid release tag: $Version (expected e.g. v0.0.3)"
 }
 
 $dataHome = if ($env:XDG_DATA_HOME) { $env:XDG_DATA_HOME } else { Join-Path $HOME '.local\share' }
@@ -54,14 +54,15 @@ try {
     }
 
     Expand-Archive -LiteralPath $archive -DestinationPath $staging
-    $unpacked = Join-Path $staging $Id
-    foreach ($file in @("$Id.pck", "$Id.json")) {
+    $folder = "$Id-$($Version.Substring(1))"
+    $unpacked = Join-Path $staging $folder
+    foreach ($file in @('world.json', 'init.lua', "$Id.mesh")) {
         if (-not (Test-Path -LiteralPath (Join-Path $unpacked $file) -PathType Leaf)) {
-            throw "$Zip does not contain $Id\$file."
+            throw "$Zip does not contain $folder\$file."
         }
     }
 
-    # Replace the whole folder: the .pck and .json must always match.
+    # Replace the whole folder: the script and scenery must always match.
     $target = Join-Path $worlds $Id
     if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
     Move-Item -LiteralPath $unpacked -Destination $target

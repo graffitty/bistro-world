@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run with -- --world-pack=<bistro.pck> --tabs=9 --shell=/bin/sh, or through
-## `pipeline.py test`. Screenshots go to res://.cache/bistro/preview.
+## `godot_pipeline.py test`. Screenshots go to res://.cache/bistro/preview.
 ## The cafe doorway is the three navigation nodes starting here.
 const DOORWAY_START := 1190
 var failures := 0
@@ -22,7 +22,7 @@ func run():
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--world-pack="): pack = arg.trim_prefix("--world-pack=")
 	if pack.is_empty():
-		push_error("Pass --world-pack=<bistro.pck>; run pipeline.py pack first")
+		push_error("Pass --world-pack=<bistro.pck>; run godot_pipeline.py pack first")
 		quit(1)
 		return
 	if not host.switch_world(pack):

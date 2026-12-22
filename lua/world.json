@@ -1,0 +1,16 @@
+{
+  "id": "bistro",
+  "name": "Bistro",
+  "version": "0.0.3",
+  "engines": {
+    "graffitty": ">=0.0.16"
+  },
+  "thumbnail": "thumbnail.jpg",
+  "presets": [
+    {
+      "id": "night",
+      "name": "Night",
+      "entry": "init.lua"
+    }
+  ]
+}

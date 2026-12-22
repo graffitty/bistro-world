@@ -1,4 +1,4 @@
-"""Blender worker; invoke through ../pipeline.py. Z-up authoring, Y-up glTF.
+"""Blender worker; invoke through ../godot_pipeline.py. Z-up authoring, Y-up glTF.
 
 Lightmaps contain DIFFUSE DIRECT+INDIRECT, without material COLOR. UV0 keeps
 original texture detail; UV1 (Godot UV2) holds non-overlapping lighting charts.

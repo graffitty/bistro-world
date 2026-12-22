@@ -1,6 +1,6 @@
 """CPU OpenImageDenoise through Blender's compositor; retains raw EXR inputs.
 
-Run through pipeline.py. Atlas denoising smooths sampling noise; low-resolution
+Run through godot_pipeline.py. Atlas denoising smooths sampling noise; low-resolution
 chart boundaries can still bleed, so production resolution remains preferable.
 """
 import hashlib

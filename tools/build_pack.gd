@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pack Bistro's runtime files into bistro.pck and bistro.json.
-## Run through pipeline.py (`python3 pipeline.py pack`); the output directory
+## Run through godot_pipeline.py (`python3 godot_pipeline.py pack`); the output directory
 ## follows `--`. The baked scenery holds its meshes and textures, so the source
 ## archive, pipeline tools, bake intermediates and tests are never packed.
 const WORLD := "res://worlds/bistro"
@@ -25,7 +25,7 @@ func _initialize() -> void:
 		return
 	var out: String = args[0]
 	if not FileAccess.file_exists(WORLD + "/generated/preview/scenery.scn"):
-		push_error("Run `pipeline.py all` before packing")
+		push_error("Run `godot_pipeline.py all` before packing")
 		quit(1)
 		return
 	DirAccess.make_dir_recursive_absolute(out)

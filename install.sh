@@ -3,7 +3,7 @@
 #
 #   gft world install bistro                    # runs this script from the release's tag
 #   sh install.sh                               # latest release
-#   sh install.sh v0.0.1                        # a specific release
+#   sh install.sh v0.0.3                        # a specific release (v0.0.3 or later)
 #
 # It checks the zip against the release's SHA256SUMS and replaces
 # $XDG_DATA_HOME/graffitty/worlds/bistro (default ~/.local/share/graffitty/worlds).
@@ -42,17 +42,19 @@ main() {
   verify "$tmp" "$ZIP"
 
   unzip -q "$tmp/$ZIP" -d "$staging" || error "could not unpack $ZIP"
-  [ -f "$staging/$ID/$ID.pck" ] && [ -f "$staging/$ID/$ID.json" ] \
-    || error "$ZIP does not contain $ID/$ID.pck and $ID/$ID.json"
+  unpacked="$staging/$ID-${version#v}"
+  for file in world.json init.lua "$ID.mesh"; do
+    [ -f "$unpacked/$file" ] || error "$ZIP does not contain $ID-${version#v}/$file"
+  done
 
-  # Replace the whole folder: the .pck and .json must always match.
+  # Replace the whole folder: the script and scenery must always match.
   rm -rf "${worlds:?}/$ID"
-  mv "$staging/$ID" "$worlds/$ID" || error "could not move $ID into $worlds"
+  mv "$unpacked" "$worlds/$ID" || error "could not move $ID into $worlds"
   info "Bistro $version is installed at $worlds/$ID"
   info "restart Graffitty and choose View > World > Bistro"
 }
 
-# Sets $version to a release tag such as v0.0.1. Without one it asks GitHub for
+# Sets $version to a release tag such as v0.0.3. Without one it asks GitHub for
 # the latest release once; both downloads then use that tag.
 resolve_version() {
   if [ -n "$1" ] && [ "$1" != latest ]; then
@@ -72,7 +74,7 @@ resolve_version() {
     version="${final##*/}"
   fi
   printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.+-]+)?$' \
-    || error "invalid release tag '$version' (expected e.g. v0.0.1)"
+    || error "invalid release tag '$version' (expected e.g. v0.0.3)"
 }
 
 download() {

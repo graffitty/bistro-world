@@ -1,6 +1,6 @@
 # NVIDIA original → Blender bake → Godot
 
-`pipeline.py` is the entry point. Geometry and textures come from the official
+`godot_pipeline.py` is the entry point. Geometry and textures come from the official
 `original/Bistro_v5_2.zip`.
 
 Requirements: Python 3.11+, Blender 5.2 (Cycles, built-in NumPy and glTF exporter),
@@ -15,7 +15,7 @@ on APFS and reflink file systems, a full copy of a few hundred MB on ext4 or
 NTFS.
 
 ```sh
-python3 pipeline.py all --preset preview
+python3 godot_pipeline.py all --preset preview
 ```
 
 `world.tscn` is the world's entry and loads the preview bake from
@@ -27,12 +27,12 @@ Graffitty to load it.
 The same process can be run one stage at a time:
 
 ```sh
-python3 pipeline.py extract --preset preview
-python3 pipeline.py preprocess --preset preview
-python3 pipeline.py bake --preset preview
-python3 pipeline.py denoise --preset preview
-python3 pipeline.py export --preset preview
-python3 pipeline.py godot --preset preview
+python3 godot_pipeline.py extract --preset preview
+python3 godot_pipeline.py preprocess --preset preview
+python3 godot_pipeline.py bake --preset preview
+python3 godot_pipeline.py denoise --preset preview
+python3 godot_pipeline.py export --preset preview
+python3 godot_pipeline.py godot --preset preview
 ```
 
 1. **Extract** validates archive paths and checks existing files against their ZIP

@@ -1,4 +1,4 @@
-"""pipeline.py's overlay project never writes into the Graffitty checkout,
+"""godot_pipeline.py's overlay project never writes into the Graffitty checkout,
 even under a real Godot import.
 
     python3 -m unittest tests/test_pipeline_overlay.py
@@ -13,7 +13,7 @@ import tempfile
 import threading
 import unittest
 
-spec = importlib.util.spec_from_file_location('pipeline', Path(__file__).resolve().parents[1] / 'pipeline.py')
+spec = importlib.util.spec_from_file_location('pipeline', Path(__file__).resolve().parents[1] / 'godot_pipeline.py')
 pipeline = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pipeline)
 GODOT = os.environ.get('GODOT') or shutil.which('godot')
