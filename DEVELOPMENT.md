@@ -16,7 +16,7 @@ baked in Blender; there are no runtime lights or global illumination.
 | `BistroBaked.gd` | World script: night grading, environment, route overrides |
 | `lighting.json` | Terminal shade (`terminal_shade`) read at load |
 | `navgraph.json` | Source navigation graph; the pipeline copies it into the bake |
-| `pipeline.json`, `pipeline.py`, `tools/` | Archive → Blender bake → Godot pipeline |
+| `pipeline.json`, `godot_pipeline.py`, `tools/` | Archive → Blender bake → Godot pipeline |
 | `tools/baked_light.gdshader` | Runtime material: `albedo(UV) × lighting(UV2) + emission(UV)` |
 | `tests/preview.gd` | Opens the built pack: materials, routes, visibility, and screenshot check |
 | `tests/bistro_routes_smoke.gd` | Route policy: doorway graph, collision-safe outdoor flights |
@@ -28,10 +28,10 @@ To move a destination, edit `world.tscn` in Godot, then rerun the pipeline's
 
 ## Validate
 
-From this repository, after `pipeline.py pack`:
+From this repository, after `godot_pipeline.py pack`:
 
 ```sh
-python3 pipeline.py test --graffitty <checkout>
+python3 godot_pipeline.py test --graffitty <checkout>
 ```
 
 This runs the route and settings smoke tests, then `tests/preview.gd` against
@@ -43,7 +43,7 @@ destination and four review views to `frontends/godot/project/.cache/bistro/prev
 run it in a window:
 
 ```sh
-python3 pipeline.py run --graffitty <checkout> -- --script res://worlds/bistro/tests/preview.gd \
+python3 godot_pipeline.py run --graffitty <checkout> -- --script res://worlds/bistro/tests/preview.gd \
   -- --world-pack="$PWD/dist/bistro.pck" --tabs=9 --shell=/bin/sh --no-focus-skip
 ```
 
