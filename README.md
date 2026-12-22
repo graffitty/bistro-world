@@ -1,6 +1,12 @@
 # Bistro for Graffitty
 
-Choose **Bistro → Install** in Graffitty to download the world.
+## Install
+
+Needs Graffitty 0.0.16 or later. Choose **Bistro → Install** in Graffitty to download the world.
+
+On desktop, you can also run `gft world install bistro`. It checks `bistro-world.zip`
+from the latest release against `SHA256SUMS`, then replaces the `bistro` world folder.
+Restart Graffitty and choose **View → World → Bistro**.
 
 ## Build the Lua world
 
@@ -11,10 +17,11 @@ The build uses the shared Graffitty exporter and packer. No Godot runtime is req
 2. Set `GRAFFITTY_SOURCE` to the Graffitty checkout.
 3. Run `python3 pipeline.py prepare` to extract the source, bake lightmaps, denoise and export the Blender preview.
 4. Run `python3 pipeline.py build` to convert the preview and authored views in `world.tscn` into GFT1 and camera data under `.build/lua/bistro`.
-5. Run `python3 pipeline.py pack` to write the tar.zst, thumbnail and distribution manifest under `release/v0.0.3/zstd`.
+5. Run `python3 pipeline.py pack` to write the tar.zst, thumbnail and distribution manifest under `release/v0.0.3/zstd`, and the GitHub release assets
+   (`bistro-world.zip`, `SHA256SUMS`) under `release/v0.0.3/github`.
 
 `python3 pipeline.py all` runs all three stages. Use `--preset production` consistently
-for a production bake. Use `--out` for a separate package check.
+for a production bake. Use `--out` and `--release-out` for a separate package check.
 Packaging replaces the local version in place. It never uploads files.
 
 ## Edit the world

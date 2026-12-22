@@ -15,19 +15,19 @@ A night-time bistro, indoors and out, as the space around your Graffitty panes.
 ## Install
 
 ```sh
-gft world install bistro
+gft world install bistro --version v0.0.2
 ```
 
-This downloads the latest `bistro-world.zip`, checks it against the release's
+This downloads the v0.0.2 `bistro-world.zip`, checks it against the release's
 `SHA256SUMS`, and replaces `bistro/` in Graffitty's worlds folder
 (`~/.local/share/graffitty/worlds`, or `$XDG_DATA_HOME/graffitty/worlds` when
-that is set). Add `--version v0.0.1` for a specific release. Then restart
+that is set). Later releases hold the Lua world instead of a `.pck`. Then restart
 Graffitty and choose **View → World → Bistro**.
 
 ### Install by hand
 
 1. Download `bistro-world.zip` from the
-   [latest release](https://github.com/graffitty/bistro-world/releases/latest).
+   [v0.0.2 release](https://github.com/graffitty/bistro-world/releases/tag/v0.0.2).
 2. Extract it into Graffitty's worlds folder.
 
    macOS and Linux:
@@ -88,7 +88,7 @@ See *World settings* in the Graffitty documentation for every option.
 
 ## Update
 
-Run `gft world install bistro` again, then restart Graffitty.
+Run `gft world install bistro --version v0.0.2` again, then restart Graffitty.
 It replaces the whole `bistro/` folder.
 
 By hand: delete `~/.local/share/graffitty/worlds/bistro`, extract the new zip as
