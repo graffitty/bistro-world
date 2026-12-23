@@ -55,7 +55,7 @@ def pack_world(tools, output, *args):
 
 
 def pack_release(tools, output):
-    """Write the GitHub release assets: a ZIP the install scripts can open, and its checksum."""
+    """Write the GitHub release assets: a ZIP for manual downloads, and its checksum."""
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         pack_world(tools, tmp, "--archive-name", RELEASE_ZIP)

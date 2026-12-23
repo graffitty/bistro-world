@@ -14,17 +14,9 @@ A night-time bistro, indoors and out, as the space around your Graffitty panes.
 
 ## Install
 
-```sh
-gft world install bistro --version v0.0.2
-```
-
-This downloads the v0.0.2 `bistro-world.zip`, checks it against the release's
-`SHA256SUMS`, and replaces `bistro/` in Graffitty's worlds folder
-(`~/.local/share/graffitty/worlds`, or `$XDG_DATA_HOME/graffitty/worlds` when
-that is set). Later releases hold the Lua world instead of a `.pck`. Then restart
-Graffitty and choose **View → World → Bistro**.
-
-### Install by hand
+Install v0.0.2 by hand. `gft world install bistro` installs the current Lua world,
+which has no `.pck`. If `XDG_DATA_HOME` is set, use `$XDG_DATA_HOME/graffitty/worlds`
+for the paths below.
 
 1. Download `bistro-world.zip` from the
    [v0.0.2 release](https://github.com/graffitty/bistro-world/releases/tag/v0.0.2).
@@ -88,11 +80,8 @@ See *World settings* in the Graffitty documentation for every option.
 
 ## Update
 
-Run `gft world install bistro --version v0.0.2` again, then restart Graffitty.
-It replaces the whole `bistro/` folder.
-
-By hand: delete `~/.local/share/graffitty/worlds/bistro`, extract the new zip as
-in [Install by hand](#install-by-hand), then restart Graffitty.
+Delete `~/.local/share/graffitty/worlds/bistro`, extract the zip as in
+[Install](#install), then restart Graffitty.
 
 Always replace `bistro.pck` and `bistro.json` together. Graffitty updates do not
 update this world.
